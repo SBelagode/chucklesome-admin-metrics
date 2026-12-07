@@ -1,21 +1,27 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/utils/supabase/server";
 import type { ProfileAdminFlag } from "@/types/profile";
+import { getRequestOrigin } from "@/utils/request-origin";
 
 export async function GET(request: NextRequest) {
   const requestUrl = new URL(request.url);
   const code = requestUrl.searchParams.get("code");
   
-  // Get the host from headers and construct the origin
-  const host = request.headers.get("host") || "";
-  const protocol = host.includes("localhost") ? "http" : "https";
-  const origin = `${protocol}://${host}`;
+  // Stay on the host the browser used (the same one sign-in started from), never a fixed one.
+  const origin = getRequestOrigin(request.headers) ?? requestUrl.origin;
   
   const redirectTo = requestUrl.searchParams.get("redirect_to")?.toString();
 
   if (code) {
     const supabase = await createClient();
-    await supabase.auth.exchangeCodeForSession(code);
+    const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(code);
+    if (exchangeError) {
+      // E.g. a missing PKCE verifier cookie (sign-in started on another host) or a code that
+      // was already used. Log the code only.
+      console.error("Error exchanging auth code:", exchangeError.code ?? exchangeError.name);
+      await supabase.auth.signOut({ scope: "local" });
+      return NextResponse.redirect(`${origin}/?error=${encodeURIComponent("Sign-in could not be completed. Please try again.")}`);
+    }
 
     try {
       // Get the current user after OAuth flow is complete

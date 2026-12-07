@@ -2,12 +2,20 @@
 
 import { signInWithGoogleAction } from '@/app/actions';
 import { useRouter } from 'next/navigation';
+import { useRef, useState } from 'react';
 import { Button } from './ui/button';
 
 export function GoogleSignInButton() {
   const router = useRouter();
+  // Each start writes a new PKCE verifier cookie, so a second click would invalidate the
+  // first flow's code. Start only one flow at a time.
+  const starting = useRef(false);
+  const [pending, setPending] = useState(false);
 
   const handleGoogleSignIn = async () => {
+    if (starting.current) return;
+    starting.current = true;
+    setPending(true);
     try {
       const result = await signInWithGoogleAction();
       if (result.error) {
@@ -15,16 +23,21 @@ export function GoogleSignInButton() {
       } else if (result.url) {
         // Use window.location.href for the redirect to ensure proper OAuth flow
         window.location.href = result.url;
+        return; // stay disabled while the browser leaves for Google
       }
     } catch (error) {
       console.error('Error in signInWithGoogleAction:', error);
       router.push(`/?error=${encodeURIComponent('An unexpected error occurred during sign in')}`);
     }
+    starting.current = false;
+    setPending(false);
   };
 
   return (
     <Button
       onClick={handleGoogleSignIn}
+      disabled={pending}
+      aria-busy={pending}
       variant="outline"
       className="flex items-center justify-center w-full gap-2 text-md font-semibold mt-4 bg-background/70 text-foreground hover:bg-secondary"
     >

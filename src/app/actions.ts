@@ -8,6 +8,7 @@ import { classifyImageCategory } from "@/utils/classify-image-category";
 import type { ProfileAdminFlag } from "@/types/profile";
 import { encodedRedirect } from "@/utils/utils";
 import { uploadImageFromUrl } from "@/utils/upload-image-from-url";
+import { getRequestOrigin } from "@/utils/request-origin";
 
 // export const signUpAction = async (formData: FormData) => {
 //   const email = formData.get("email")?.toString();
@@ -92,7 +93,14 @@ export const signInAction = async (formData: FormData) => {
 
 export const signInWithGoogleAction = async () => {
   const supabase = await createClient();
-  const origin = (await headers()).get("origin");
+  // The deployment's own origin, derived the same way as in /auth/callback. Never send a
+  // missing or "null" origin: Supabase would reject it and silently fall back to its Site URL
+  // (another app), where this app's PKCE verifier cookie does not exist.
+  const origin = getRequestOrigin(await headers());
+  if (!origin) {
+    console.error("Could not determine the request origin for Google sign-in");
+    return { error: "Could not determine this site's address. Please reload and try again." };
+  }
 
   console.log("Starting Google sign-in from origin:", origin);
 
